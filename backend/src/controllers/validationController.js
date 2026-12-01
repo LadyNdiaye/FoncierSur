@@ -11,6 +11,16 @@ const Validation = require('../models/Validation');
 const blockchainService = require('../services/blockchainService');
 const geospatialService = require('../services/geospatialService');
 
+// Récupère en une seule requête les Parcelles liées à une liste de Validations,
+// pour éviter de retomber sur le parcelle_snapshot figé (utilisé seulement si
+// la parcelle a depuis été supprimée).
+async function attachParcelles(validations) {
+  const ids = [...new Set(validations.map((v) => v.parcel_id))];
+  const parcelles = await Parcelle.findAll({ where: { id: ids } });
+  const parMap = new Map(parcelles.map((p) => [p.id, p]));
+  return validations.map((v) => validationResponse(v, parMap.get(v.parcel_id)));
+}
+
 function validationResponse(validation, parcelle) {
   return {
     id: validation.id,
@@ -49,7 +59,7 @@ exports.getCadastreList = async (req, res) => {
       where: { statut: 'SOUMISE' },
       order: [['createdAt', 'ASC']],
     });
-    return res.status(200).json(validations.map((v) => validationResponse(v)));
+    return res.status(200).json(await attachParcelles(validations));
   } catch (error) {
     console.error('Erreur getCadastreList :', error);
     return res.status(500).json({ error: 'Impossible de charger les dossiers à instruire.' });
@@ -62,7 +72,7 @@ exports.getCadastreHistorique = async (req, res) => {
       where: { statut: ['VALIDE_CADASTRE', 'REJETE_CADASTRE'] },
       order: [['updatedAt', 'DESC']],
     });
-    return res.status(200).json(validations.map((v) => validationResponse(v)));
+    return res.status(200).json(await attachParcelles(validations));
   } catch (error) {
     console.error('Erreur getCadastreHistorique :', error);
     return res.status(500).json({ error: "Impossible de charger l'historique." });
@@ -179,7 +189,7 @@ exports.getNotaireList = async (req, res) => {
       where: { statut: 'VALIDE_CADASTRE' },
       order: [['updatedAt', 'ASC']],
     });
-    return res.status(200).json(validations.map((v) => validationResponse(v)));
+    return res.status(200).json(await attachParcelles(validations));
   } catch (error) {
     console.error('Erreur getNotaireList :', error);
     return res.status(500).json({ error: 'Impossible de charger les dossiers à certifier.' });
@@ -192,7 +202,7 @@ exports.getNotaireHistorique = async (req, res) => {
       where: { statut: ['CERTIFIEE', 'REJETE_NOTAIRE'] },
       order: [['updatedAt', 'DESC']],
     });
-    return res.status(200).json(validations.map((v) => validationResponse(v)));
+    return res.status(200).json(await attachParcelles(validations));
   } catch (error) {
     console.error('Erreur getNotaireHistorique :', error);
     return res.status(500).json({ error: "Impossible de charger l'historique." });
