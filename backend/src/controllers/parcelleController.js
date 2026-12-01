@@ -448,9 +448,20 @@ exports.getParcelleProof = async (req, res) => {
       return res.status(404).json({ error: 'Parcelle introuvable.' });
     }
 
+    const filePath = path.join(parcelDocumentDirectory, parcel.titre_plan_storage_name);
+    let hashFichierActuel = null;
+    let fichierManquant = false;
+    try {
+      hashFichierActuel = await documentService.calculerHashFichier(filePath);
+    } catch (err) {
+      fichierManquant = true;
+    }
+
     const [history, hashIdentique] = await Promise.all([
       blockchainService.getParcelHistory(parcel.id, req.user.role),
-      blockchainService.verifyDocument(parcel.id, parcel.sha256, req.user.role).catch(() => null),
+      hashFichierActuel
+        ? blockchainService.verifyDocument(parcel.id, hashFichierActuel, req.user.role).catch(() => null)
+        : Promise.resolve(false),
     ]);
 
     return res.status(200).json({
@@ -458,7 +469,9 @@ exports.getParcelleProof = async (req, res) => {
       reference: parcel.reference,
       statutBase: parcel.statut,
       hashBase: parcel.sha256,
+      hashFichierActuel,
       hashIdentique,
+      fichierManquant,
       history,
     });
   } catch (error) {
