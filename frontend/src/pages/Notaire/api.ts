@@ -160,7 +160,7 @@ export async function getPendingNotaire(): Promise<ParcelleResume[]> {
         reference: v.parcelle?.reference,
         type: v.parcelle?.type,
         localisation: v.parcelle?.localisation,
-        superficie_declaree: v.parcelle?.superficie,
+        superficie_declaree: v.parcelle?.superficie_declaree,
         statut: v.statut,
         createdAt: v.created_at,
     }));
@@ -175,7 +175,7 @@ export async function getHistoriqueNotaire(): Promise<ParcelleResume[]> {
         reference: v.parcelle?.reference,
         type: v.parcelle?.type,
         localisation: v.parcelle?.localisation,
-        superficie_declaree: v.parcelle?.superficie,
+        superficie_declaree: v.parcelle?.superficie_declaree,
         statut: v.statut,
         createdAt: v.updated_at,
     }));
@@ -196,10 +196,13 @@ export async function getParcelleDetail(parcelId: string): Promise<ParcelleDetai
         reference: v.reference,
         type: v.type,
         localisation: v.localisation,
-        superficie_declaree: v.superficie,
+        superficie_declaree: v.superficie_declaree,
         statut: v.statut,
         createdAt: v.created_at ?? new Date().toISOString(),
         nicad: v.nicad,
+        documents: v.titre_plan_original_name
+            ? [{ id: parcelId, nom_original: v.titre_plan_original_name, hash_sha256: v.sha256 }]
+            : [],
     };
 }
 

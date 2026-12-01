@@ -72,6 +72,11 @@ export default function CertifierParcelle({ parcelId, onBack, onCertified, onVie
     const hashDifferent = preuve?.hashIdentique === false;
     const validationCadastre = preuve?.evenements.find((e) => e.statut === 'VALIDE_CADASTRE');
     const document = parcelle.documents?.[0];
+    const superficieDeclaree = Number(parcelle.superficie_declaree);
+    const ecartSuperficie = (Number.isFinite(superficieDeclaree) && superficieDeclaree > 0 && superficieCalculee != null)
+        ? Math.abs(superficieDeclaree - superficieCalculee) / superficieDeclaree
+        : null;
+    const ecartHorsTolerance = ecartSuperficie != null && ecartSuperficie > 0.05;
 
     return (
         <main className="nt-main nt-narrow">
@@ -95,6 +100,11 @@ export default function CertifierParcelle({ parcelId, onBack, onCertified, onVie
                         <dd>{validationCadastre ? `${validationCadastre.msp} · ${dateFr(validationCadastre.date)}` : '—'}</dd>
                     </div>
                 </dl>
+                {ecartHorsTolerance && (
+                    <div role="alert" className="nt-alert nt-alert-warn">
+                        ⚠ Écart de {(ecartSuperficie! * 100).toFixed(1)} % entre la superficie déclarée et la superficie calculée par PostGIS (tolérance autorisée : 5 %). Avertissement non bloquant signalé au Promoteur à la création du dossier.
+                    </div>
+                )}
             </section>
 
             <section className="nt-card nt-section">

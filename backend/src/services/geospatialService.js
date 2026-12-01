@@ -39,7 +39,10 @@ async function calculerSurface(geoJsonPolygon) {
 }
 
 /**
- * Parcelles existantes qui chevauchent (ST_Intersects) la géométrie donnée.
+ * Parcelles existantes qui chevauchent (ST_Overlaps) la géométrie donnée.
+ * ST_Overlaps (et non ST_Intersects) exclut le simple contact de bordures
+ * entre deux parcelles voisines : seul un véritable recouvrement partiel
+ * doit bloquer la soumission.
  * Cahier des charges §7 : seul le chevauchement avec une parcelle déjà
  * CERTIFIEE doit bloquer la soumission (une parcelle encore en cours
  * d'instruction peut légitimement se superposer, par ex. deux brouillons
@@ -52,7 +55,7 @@ async function trouverParcellesChevauchantes(geoJsonPolygon, excludeId = null) {
     `SELECT id, reference
      FROM parcelles
      WHERE statut = 'CERTIFIEE'
-       AND ST_Intersects(polygon, ST_GeomFromGeoJSON(:geojson))
+       AND ST_Overlaps(polygon, ST_GeomFromGeoJSON(:geojson))
      ${whereExclude}`,
     {
       replacements: {

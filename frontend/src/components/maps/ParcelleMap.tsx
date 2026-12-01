@@ -78,6 +78,7 @@ export default function ParcelleMap({
       <MapContainer
         center={centre}
         zoom={13}
+        scrollWheelZoom={false}
         style={{ height: "100%", width: "100%" }}
       >
         <TileLayer

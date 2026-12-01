@@ -31,6 +31,15 @@ const Parcelle = sequelize.define('Parcelle', {
     type: DataTypes.DECIMAL(15, 2),
     allowNull: false,
   },
+  // Superficie telle que saisie par le Promoteur à la création (avant tout
+  // recalcul PostGIS). Distincte de `superficie` (valeur calculée qui fait
+  // foi) : sert à détecter et afficher un écart de tolérance (> 5 %, cahier
+  // des charges) aux étapes Cadastre/Notaire, qui n'avaient jusqu'ici accès
+  // qu'à deux fois la même valeur calculée.
+  superficie_declaree: {
+    type: DataTypes.DECIMAL(15, 2),
+    allowNull: true,
+  },
   // Géométrie réelle PostGIS (et non un simple JSON) : permet d'utiliser
   // ST_IsValid / ST_Area / ST_Intersects côté base, comme l'exige le cahier
   // des charges (contrôle géospatial automatique). SRID 4326 = coordonnées

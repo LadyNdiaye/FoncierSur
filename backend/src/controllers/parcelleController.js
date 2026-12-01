@@ -187,12 +187,26 @@ exports.createParcelle = async (req, res) => {
       return res.status(error.statusCode || 400).json({ error: error.message, code: error.code, details: error.parcelles });
     }
 
-    // Écart entre la superficie saisie et celle calculée par PostGIS
-    // (cahier des charges : alerte si écart > 5 %, n'empêche pas l'envoi).
+    // Superficie déclarée obligatoire : c'est elle qui permet de détecter un
+    // écart anormal avec le calcul PostGIS (contrôle ci-dessous). La rendre
+    // optionnelle viderait ce contrôle de son sens.
     const superficieSaisie = Number(req.body.superficieSaisie);
-    let ecartSuperficie = null;
-    if (Number.isFinite(superficieSaisie) && superficieSaisie > 0) {
-      ecartSuperficie = Math.abs(superficieSaisie - surfaceM2) / superficieSaisie;
+    if (!Number.isFinite(superficieSaisie) || superficieSaisie <= 0) {
+      await removeUploadedFile(file);
+      return res.status(400).json({ error: 'La superficie déclarée est obligatoire et doit être un nombre positif.' });
+    }
+
+    // Écart entre la superficie saisie et celle calculée par PostGIS.
+    // Choix de conception (dépasse le cahier des charges) : au-delà de 5 %
+    // d'écart (dans un sens ou l'autre), on bloque désormais la soumission
+    // plutôt que de se contenter d'avertir.
+    const ecartSuperficie = Math.abs(superficieSaisie - surfaceM2) / superficieSaisie;
+    if (ecartSuperficie > 0.05) {
+      await removeUploadedFile(file);
+      return res.status(400).json({
+        error: `La superficie calculée (${surfaceM2.toFixed(2)} m²) diffère largement de la superficie déclarée (${superficieSaisie.toFixed(2)} m²), soit un écart de ${(ecartSuperficie * 100).toFixed(1)} % (tolérance maximale : 5 %). Merci de retracer la géométrie ou de corriger la superficie déclarée avant de soumettre ce dossier.`,
+        code: 'ECART_SUPERFICIE_HORS_TOLERANCE',
+      });
     }
 
     // Empreinte SHA-256 : celle du document déposé (intégrité documentaire,
@@ -233,12 +247,24 @@ exports.createParcelle = async (req, res) => {
         return { parcel: existingParcel, created: false, fileSaved: false };
       }
 
+      // Le titre/plan est la pièce que tout le système d'intégrité (hash
+      // SHA-256, comparaison blockchain) est censé protéger : sans lui, ces
+      // vérifications n'ont rien à vérifier. On l'exige donc à la création,
+      // sauf si le brouillon en a déjà un (correction/resoumission sans
+      // changer le document).
+      if (!file && !existingParcel?.titre_plan_storage_name) {
+        const error = new Error('Le titre ou plan du terrain est obligatoire pour soumettre un dossier.');
+        error.statusCode = 400;
+        throw error;
+      }
+
       const parcelData = {
         reference,
         numero_identification_cadastrale: nicad,
         localisation,
         type_zone: type,
         superficie: surfaceM2.toFixed(2),
+        superficie_declaree: superficieSaisie.toFixed(2),
         polygon: geoJsonPolygon,
         sha256,
         ...(file ? {

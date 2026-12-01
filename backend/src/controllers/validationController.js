@@ -9,6 +9,7 @@ const Parcelle = require('../models/Parcelle');
 const User = require('../models/User');
 const Validation = require('../models/Validation');
 const blockchainService = require('../services/blockchainService');
+const geospatialService = require('../services/geospatialService');
 
 function validationResponse(validation, parcelle) {
   return {
@@ -22,6 +23,7 @@ function validationResponse(validation, parcelle) {
       localisation: parcelle.localisation,
       type: parcelle.type_zone,
       superficie: parcelle.superficie,
+      superficie_declaree: parcelle.superficie_declaree,
       nicad: parcelle.numero_identification_cadastrale,
       sha256: parcelle.sha256,
     } : validation.parcelle_snapshot,
@@ -85,8 +87,10 @@ exports.getCadastreDetail = async (req, res) => {
         ? `${parcelle.proprietaire.prenom} ${parcelle.proprietaire.nom}`.trim()
         : undefined,
       superficie: parcelle?.superficie,
+      superficie_declaree: parcelle?.superficie_declaree,
       polygon: parcelle?.polygon,
       sha256: parcelle?.sha256,
+      titre_plan_original_name: parcelle?.titre_plan_original_name,
       statut: validation.statut,
     });
   } catch (error) {
@@ -124,6 +128,22 @@ exports.validateByCadastre = async (req, res) => {
         const error = new Error('Parcelle associée introuvable.');
         error.statusCode = 404;
         throw error;
+      }
+
+      // Revérification du chevauchement géospatial au moment de la décision :
+      // le contrôle fait à la création ne voit que les parcelles déjà
+      // CERTIFIEE à cet instant-là. Une autre parcelle concurrente a pu être
+      // certifiée entre-temps ; on la revérifie donc ici, juste avant que le
+      // Cadastre ne valide techniquement.
+      if (decision === 'APPROUVE') {
+        const chevauchements = await geospatialService.trouverParcellesChevauchantes(parcel.polygon, parcel.id);
+        if (chevauchements.length > 0) {
+          const error = new Error(
+            `Cette parcelle chevauche ${chevauchements.length} parcelle(s) certifiée(s) depuis sa création. Rejetez ce dossier et invitez le Promoteur à corriger la géométrie.`
+          );
+          error.statusCode = 409;
+          throw error;
+        }
       }
 
       // Inscription de la décision sur Hyperledger Fabric (Org Cadastre).
@@ -210,6 +230,20 @@ exports.certifyByNotaire = async (req, res) => {
         const error = new Error('Parcelle associée introuvable.');
         error.statusCode = 404;
         throw error;
+      }
+
+      if (decision === 'APPROUVE') {
+        // Même filet de sécurité qu'à la validation Cadastre : une parcelle
+        // concurrente a pu être certifiée entre la validation Cadastre et la
+        // certification Notaire.
+        const chevauchements = await geospatialService.trouverParcellesChevauchantes(parcel.polygon, parcel.id);
+        if (chevauchements.length > 0) {
+          const erreurChevauchement = new Error(
+            `Cette parcelle chevauche ${chevauchements.length} parcelle(s) certifiée(s) depuis sa validation par le Cadastre. Rejetez ce dossier.`
+          );
+          erreurChevauchement.statusCode = 409;
+          throw erreurChevauchement;
+        }
       }
 
       const { txId } = await blockchainService.certifyByNotaire(
