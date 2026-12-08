@@ -238,7 +238,12 @@ exports.createParcelle = async (req, res) => {
       }
 
       const existingParcel = byReference || byNicad;
-      if (existingParcel && !['BROUILLON', 'SOUMISE'].includes(existingParcel.statut)) {
+      // Un dossier rejeté (Cadastre ou Notaire) peut être corrigé et
+      // resoumis par le Promoteur : c'est la seule voie de « correction »
+      // prévue par le cahier des charges (§8). Un dossier CERTIFIEE reste
+      // définitivement bloqué (statut terminal).
+      const statutsModifiables = ['BROUILLON', 'SOUMISE', 'REJETE_CADASTRE', 'REJETE_NOTAIRE'];
+      if (existingParcel && !statutsModifiables.includes(existingParcel.statut)) {
         const error = new Error('Une parcelle déjà traitée ne peut pas être modifiée.');
         error.statusCode = 409;
         throw error;
@@ -246,6 +251,7 @@ exports.createParcelle = async (req, res) => {
       if (existingParcel?.statut === 'SOUMISE') {
         return { parcel: existingParcel, created: false, fileSaved: false };
       }
+      const estUneCorrection = ['REJETE_CADASTRE', 'REJETE_NOTAIRE'].includes(existingParcel?.statut);
 
       // Le titre/plan est la pièce que tout le système d'intégrité (hash
       // SHA-256, comparaison blockchain) est censé protéger : sans lui, ces
@@ -307,7 +313,24 @@ exports.createParcelle = async (req, res) => {
 
     // Soumission automatique au Cadastre : appel direct, en process (plus
     // d'appel HTTP entre « services » puisque c'est un seul backend).
-    const validation = await createValidationForParcel(result.parcel.id, parcelResponse(result.parcel));
+    // Correction d'un dossier rejeté : la contrainte d'unicité sur
+    // Validation.parcel_id interdit une deuxième ligne pour la même
+    // parcelle, donc on réinitialise la ligne existante (nouveau cycle de
+    // validation) plutôt que d'en créer une seconde.
+    let validation;
+    if (estUneCorrection) {
+      validation = await Validation.findOne({ where: { parcel_id: result.parcel.id } });
+    }
+    if (validation) {
+      validation.statut = 'SOUMISE';
+      validation.commentaire = null;
+      validation.fabric_tx_id = null;
+      validation.acteur_id = null;
+      validation.parcelle_snapshot = parcelResponse(result.parcel);
+      await validation.save();
+    } else {
+      validation = await createValidationForParcel(result.parcel.id, parcelResponse(result.parcel));
+    }
     result.parcel.statut = 'SOUMISE';
     await result.parcel.save();
 

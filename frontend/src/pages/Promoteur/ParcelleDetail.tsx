@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import ParcelleMap, { type GeoPolygon } from "../../components/maps/ParcelleMap";
 import axiosClient from "../../api/axiosClient";
 
@@ -10,6 +10,7 @@ interface ParcelleDetailData {
   statut: string;
   superficie: number;
   localisation: string;
+  type?: string;
   polygon: GeoPolygon;
   motifRejet?: string;
 }
@@ -46,10 +47,25 @@ export default function ParcelleDetail() {
         <span className="font-medium">{LABEL_STATUT[parcelle.statut] ?? parcelle.statut}</span>
       </p>
 
-      {(parcelle.statut === "REJETE_CADASTRE" || parcelle.statut === "REJETE_NOTAIRE") && parcelle.motifRejet && (
-        <p className="mb-4 rounded border border-red-200 bg-red-50 p-3 text-sm text-red-700">
-          Motif du rejet : {parcelle.motifRejet}
-        </p>
+      {(parcelle.statut === "REJETE_CADASTRE" || parcelle.statut === "REJETE_NOTAIRE") && (
+        <div className="mb-4 rounded border border-red-200 bg-red-50 p-3">
+          {parcelle.motifRejet && (
+            <p className="text-sm text-red-700">Motif du rejet : {parcelle.motifRejet}</p>
+          )}
+          <Link
+            to="/promoteur/parcelles/nouvelle"
+            state={{
+              correction: true,
+              reference: parcelle.reference,
+              nicad: parcelle.nicad,
+              localisation: parcelle.localisation,
+              type: parcelle.type,
+            }}
+            className="mt-2 inline-block text-sm font-medium text-blue-700 underline"
+          >
+            Corriger et resoumettre ce dossier
+          </Link>
+        </div>
       )}
 
       <ParcelleMap mode="lecture-seule" geometrie={parcelle.polygon} />

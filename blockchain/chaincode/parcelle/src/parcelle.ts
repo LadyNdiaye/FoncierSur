@@ -61,12 +61,33 @@ export class ParcelleContract extends Contract {
         this.requireUserId(userId);
 
         const exists = await this.recordExists(ctx, parcelId);
-        if (exists) {
-            throw new Error(`La parcelle ${parcelId} existe déjà`);
-        }
-
         const actor = ctx.clientIdentity.getID();
         const now = getDeterministicTimestamp(ctx);
+
+        if (exists) {
+            // Correction et resoumission d'un dossier rejeté (cahier §8) :
+            // on ne recrée pas un enregistrement (parcelId est la clé), on
+            // met à jour le même avec un nouvel événement SOUMISE. Un
+            // dossier non rejeté (déjà en cours ou certifié) reste protégé.
+            const record = await this.readRecord(ctx, parcelId);
+            const STATUTS_REJETES = ['REJETE_CADASTRE', 'REJETE_NOTAIRE'];
+            if (!STATUTS_REJETES.includes(record.status)) {
+                throw new Error(`La parcelle ${parcelId} existe déjà`);
+            }
+            record.status = 'SOUMISE';
+            record.docHash = docHash;
+            record.updatedAt = now;
+            record.history.push({
+                event: 'SOUMISE_CORRECTION',
+                actor,
+                userId,
+                timestamp: now,
+                hash: docHash,
+            });
+            await ctx.stub.putState(parcelId, Buffer.from(JSON.stringify(record)));
+            ctx.stub.setEvent('ParcelResubmitted', Buffer.from(parcelId));
+            return `Parcelle ${reference} corrigée et resoumise avec succès`;
+        }
 
         const record: ParcelRecord = {
             docType: 'ParcelProof',
