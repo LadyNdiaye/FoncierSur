@@ -18,6 +18,16 @@ interface Parcelle {
   coordinates?: unknown;
 }
 
+// Réponse de GET /parcelles/:id/preuve (parcelleController.getParcelleProof) :
+// compare l'empreinte enregistrée en base au hash recalculé du fichier
+// stocké, et confirme l'un des deux via le chaincode (VerifyDocument).
+interface PreuveIntegrite {
+  hashBase: string | null;
+  hashFichierActuel: string | null;
+  hashIdentique: boolean | null;
+  fichierManquant: boolean;
+}
+
 type Decision = 'APPROUVE' | 'REJETE';
 
 export default function ValiderParcelle() {
@@ -26,6 +36,8 @@ export default function ValiderParcelle() {
   const [parcelle, setParcelle] = useState<Parcelle | null>(null);
   const [fetching, setFetching] = useState(true);
   const [loadError, setLoadError] = useState('');
+  const [preuve, setPreuve] = useState<PreuveIntegrite | null>(null);
+  const [preuveChargee, setPreuveChargee] = useState(false);
   const [motif, setMotif] = useState('');
   const [loading, setLoading] = useState(false);
   const [decisionError, setDecisionError] = useState('');
@@ -44,6 +56,14 @@ export default function ValiderParcelle() {
     };
 
     void fetchParcelle();
+
+    // Si la blockchain ne répond pas, la comparaison reste indisponible :
+    // on n'invente jamais un résultat (cf. getParcelleProof côté backend).
+    axiosClient
+      .get(`/parcelles/${id}/preuve`)
+      .then((response) => setPreuve(response.data))
+      .catch(() => setPreuve(null))
+      .finally(() => setPreuveChargee(true));
   }, [id]);
 
   const requestDecision = (decision: Decision) => {
@@ -72,6 +92,8 @@ export default function ValiderParcelle() {
       setLoading(false);
     }
   };
+
+  const hashDifferent = preuve?.hashIdentique === false;
 
   if (fetching) return <div className="p-12 text-center text-sm text-gray-400">Chargement du dossier...</div>;
 
@@ -147,13 +169,43 @@ export default function ValiderParcelle() {
                 <dt className="text-xs text-gray-500">Propriétaire</dt>
                 <dd className="mt-1 font-semibold text-gray-800">{parcelle.proprio_nom || 'Non renseigné'}</dd>
               </div>
-              <div className="sm:col-span-2">
-                <dt className="text-xs text-gray-500">Empreinte SHA-256</dt>
-                <dd className="mt-1 break-all font-mono text-xs text-gray-700">{parcelle.sha256 || 'Non renseignée'}</dd>
-              </div>
             </dl>
           </section>
         </div>
+
+        <section className="space-y-3 rounded-lg border border-gray-200 bg-white p-5 shadow-sm">
+          <h3 className="font-bold text-gray-900">Intégrité du document</h3>
+          <div className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-xs text-gray-500">Empreinte en base (au dépôt)</dt>
+              <dd className={`mt-1 break-all font-mono text-xs ${hashDifferent ? 'text-red-700' : 'text-gray-700'}`}>
+                {preuve?.hashBase || parcelle.sha256 || 'Non renseignée'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-gray-500">Empreinte recalculée (fichier actuel)</dt>
+              <dd className={`mt-1 break-all font-mono text-xs ${hashDifferent ? 'text-red-700' : 'text-gray-700'}`}>
+                {preuve?.fichierManquant ? 'Fichier introuvable sur le serveur' : preuve?.hashFichierActuel || '—'}
+              </dd>
+            </div>
+          </div>
+
+          {preuveChargee && !preuve && (
+            <div role="alert" className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700">
+              La vérification blockchain est indisponible pour le moment. Réessayez avant de valider.
+            </div>
+          )}
+          {preuve?.hashIdentique === true && (
+            <div role="status" className="rounded-md border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">
+              ✓ Les deux empreintes sont identiques : le document n’a pas été modifié depuis son dépôt.
+            </div>
+          )}
+          {hashDifferent && (
+            <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+              ✕ Les empreintes ne correspondent pas{preuve?.fichierManquant ? ' (fichier introuvable)' : ''}. Le document a été modifié après son dépôt : ne validez pas ce dossier, rejetez-le avec un motif.
+            </div>
+          )}
+        </section>
 
         <section className="space-y-4 rounded-lg border border-gray-200 bg-white p-5 shadow-sm">
           <div>
@@ -182,12 +234,14 @@ export default function ValiderParcelle() {
           )}
 
           <div className="flex flex-wrap gap-3 pt-1">
-            <button
-              onClick={() => requestDecision('APPROUVE')}
-              className="rounded-md bg-[#b6532b] px-5 py-3 text-sm font-semibold text-white hover:bg-[#98411f]"
-            >
-              Valider techniquement
-            </button>
+            {!hashDifferent && (
+              <button
+                onClick={() => requestDecision('APPROUVE')}
+                className="rounded-md bg-[#b6532b] px-5 py-3 text-sm font-semibold text-white hover:bg-[#98411f]"
+              >
+                Valider techniquement
+              </button>
+            )}
             <button
               onClick={() => requestDecision('REJETE')}
               className="rounded-md border border-red-300 px-5 py-3 text-sm font-semibold text-red-700 hover:bg-red-50"
