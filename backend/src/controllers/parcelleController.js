@@ -318,7 +318,7 @@ exports.createParcelle = async (req, res) => {
     // parcelle, donc on réinitialise la ligne existante (nouveau cycle de
     // validation) plutôt que d'en créer une seconde.
     let validation;
-    if (estUneCorrection) {
+    if (existingParcel) {
       validation = await Validation.findOne({ where: { parcel_id: result.parcel.id } });
     }
     if (validation) {
