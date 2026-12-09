@@ -41,7 +41,7 @@ const Parcelle = sequelize.define('Parcelle', {
     allowNull: true,
   },
   // Géométrie réelle PostGIS (et non un simple JSON) : permet d'utiliser
-  // ST_IsValid / ST_Area / ST_Intersects côté base, comme l'exige le cahier
+  // ST_IsValid / ST_Area / ST_Overlaps côté base, comme l'exige le cahier
   // des charges (contrôle géospatial automatique). SRID 4326 = coordonnées
   // GPS WGS84, cohérent avec geospatialService et le composant carte.
   polygon: {
